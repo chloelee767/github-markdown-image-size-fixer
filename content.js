@@ -31,54 +31,56 @@ function rewriteImageMarkdown(text) {
 
 function observeEditor(editor) {
   let intervalId = null;
-  let seenUploadPlaceholder = false;
 
   const stopPolling = () => {
     if (intervalId !== null) {
       clearInterval(intervalId);
       intervalId = null;
     }
-    seenUploadPlaceholder = false;
   };
 
   const startPolling = () => {
     if (intervalId !== null) return;
-    console.log('[image-fixer] starting value poll for', editor.id || '(no id)');
+    console.log('[image-fixer] upload placeholder detected, polling for completion');
     const deadline = Date.now() + 60_000;
 
     intervalId = setInterval(() => {
       const current = editor.value ?? editor.innerText;
 
       if (UPLOADING_PATTERN.test(current)) {
-        seenUploadPlaceholder = true;
-        console.log('[image-fixer] upload in progress...');
-        return;
-      }
-
-      if (seenUploadPlaceholder) {
-        // Placeholder just disappeared — upload finished or was cancelled
-        stopPolling();
-        const rewritten = rewriteImageMarkdown(current);
-        if (rewritten !== current) {
-          console.log('[image-fixer] rewrite applied');
-          const sel = editor.selectionStart;
-          editor.value = rewritten;
-          editor.selectionStart = editor.selectionEnd = sel;
-        } else {
-          console.log('[image-fixer] placeholder gone but no rewrite needed');
+        if (Date.now() > deadline) {
+          console.log('[image-fixer] upload timed out');
+          stopPolling();
         }
         return;
       }
 
-      if (Date.now() > deadline) {
-        console.log('[image-fixer] poll timed out without seeing upload placeholder');
-        stopPolling();
+      // Placeholder gone — upload finished or cancelled
+      stopPolling();
+      const rewritten = rewriteImageMarkdown(current);
+      if (rewritten !== current) {
+        console.log('[image-fixer] rewrite applied');
+        const sel = editor.selectionStart;
+        editor.value = rewritten;
+        editor.selectionStart = editor.selectionEnd = sel;
+      } else {
+        console.log('[image-fixer] placeholder gone but no rewrite needed');
       }
     }, 250);
   };
 
-  editor.addEventListener('focus', startPolling);
-  editor.addEventListener('blur', stopPolling);
+  // Intercept programmatic .value = assignments so we catch GitHub's placeholder
+  // insertion without any polling overhead during normal typing.
+  const proto = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
+  Object.defineProperty(editor, 'value', {
+    get: () => proto.get.call(editor),
+    set: (val) => {
+      proto.set.call(editor, val);
+      if (UPLOADING_PATTERN.test(val)) {
+        startPolling();
+      }
+    },
+  });
 }
 
 function attachToEditors() {
@@ -87,7 +89,7 @@ function attachToEditors() {
   textareas.forEach(el => {
     if (el.dataset.imageFixerAttached) return;
     el.dataset.imageFixerAttached = 'true';
-    console.log('[image-fixer] attaching to textarea:', el.id || el.className || el.name || '(no id/class/name)', el);
+    console.log('[image-fixer] attaching to textarea:', el.id || el.name || '(no id/name)', el);
     observeEditor(el);
   });
 }
