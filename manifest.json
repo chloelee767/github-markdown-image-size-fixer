@@ -8,5 +8,11 @@
       "matches": ["*://github.com/*"],
       "js": ["content.js"]
     }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["injected.js"],
+      "matches": ["*://github.com/*"]
+    }
   ]
 }

@@ -1,10 +1,17 @@
-console.log('image fixer loaded');
+console.log('[image-fixer] content script loaded');
 
 const TARGET_WIDTH = 600;
 
 // Matches an image link with an empty URL — GitHub's in-progress upload placeholder.
 // Locale-independent since it matches markdown structure, not the human-readable text.
 const UPLOADING_PATTERN = /!\[[^\]]*\]\(\s*\)/;
+
+// Inject into the page's JS context so we can patch HTMLTextAreaElement.prototype.
+// Content scripts run in an isolated world and cannot affect the page's prototype chain.
+const script = document.createElement('script');
+script.src = chrome.runtime.getURL('injected.js');
+script.onload = () => script.remove();
+(document.head ?? document.documentElement).appendChild(script);
 
 function rewriteImageMarkdown(text) {
   // Format 1: ![desc](url =WxH)  — older GitHub style
@@ -41,11 +48,11 @@ function observeEditor(editor) {
 
   const startPolling = () => {
     if (intervalId !== null) return;
-    console.log('[image-fixer] upload placeholder detected, polling for completion');
+    console.log('[image-fixer] upload detected, polling for completion');
     const deadline = Date.now() + 60_000;
 
     intervalId = setInterval(() => {
-      const current = editor.value ?? editor.innerText;
+      const current = editor.value;
 
       if (UPLOADING_PATTERN.test(current)) {
         if (Date.now() > deadline) {
@@ -55,7 +62,6 @@ function observeEditor(editor) {
         return;
       }
 
-      // Placeholder gone — upload finished or cancelled
       stopPolling();
       const rewritten = rewriteImageMarkdown(current);
       if (rewritten !== current) {
@@ -69,25 +75,7 @@ function observeEditor(editor) {
     }, 250);
   };
 
-  // Intercept programmatic .value = assignments so we catch GitHub's placeholder
-  // insertion without any polling overhead during normal typing.
-  const proto = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
-  Object.defineProperty(editor, 'value', {
-    get: () => proto.get.call(editor),
-    set: (val) => {
-      console.log('[image-fixer] setter intercepted, val (last 200):', JSON.stringify(String(val).slice(-200)));
-      proto.set.call(editor, val);
-      if (UPLOADING_PATTERN.test(val)) {
-        startPolling();
-      }
-    },
-  });
-
-  // Also watch for input events as a cross-check
-  editor.addEventListener('input', () => {
-    const current = proto.get.call(editor);
-    console.log('[image-fixer] input event, value (last 200):', JSON.stringify(current.slice(-200)));
-  });
+  editor.addEventListener('image-fixer:upload-start', startPolling);
 }
 
 function attachToEditors() {
@@ -96,7 +84,7 @@ function attachToEditors() {
   textareas.forEach(el => {
     if (el.dataset.imageFixerAttached) return;
     el.dataset.imageFixerAttached = 'true';
-    console.log('[image-fixer] attaching to textarea:', el.id || el.name || '(no id/name)', el);
+    console.log('[image-fixer] attaching to textarea:', el.id || el.name || '(no id/name)');
     observeEditor(el);
   });
 }
