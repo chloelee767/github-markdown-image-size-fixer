@@ -71,6 +71,7 @@ function observeEditor(editor) {
   const handleInput = () => {
     const current = editor.value ?? editor.innerText;
     console.log('[image-fixer] input event fired on', editor.tagName, editor.id || '(no id)');
+    console.log('[image-fixer] full value:', JSON.stringify(current));
 
     if (UPLOADING_PATTERN.test(current)) {
       // An upload just started — begin polling, replacing any existing poll
