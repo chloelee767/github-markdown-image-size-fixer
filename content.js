@@ -75,11 +75,18 @@ function observeEditor(editor) {
   Object.defineProperty(editor, 'value', {
     get: () => proto.get.call(editor),
     set: (val) => {
+      console.log('[image-fixer] setter intercepted, val (last 200):', JSON.stringify(String(val).slice(-200)));
       proto.set.call(editor, val);
       if (UPLOADING_PATTERN.test(val)) {
         startPolling();
       }
     },
+  });
+
+  // Also watch for input events as a cross-check
+  editor.addEventListener('input', () => {
+    const current = proto.get.call(editor);
+    console.log('[image-fixer] input event, value (last 200):', JSON.stringify(current.slice(-200)));
   });
 }
 
