@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "GitHub Image Width Fixer",
+  "version": "1.0",
+  "description": "Resizes dropped images in GitHub markdown editors to a reasonable width",
+  "content_scripts": [
+    {
+      "matches": ["*://github.com/*"],
+      "js": ["content.js"]
+    }
+  ]
+}
