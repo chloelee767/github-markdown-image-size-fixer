@@ -1,8 +1,6 @@
 # GitHub Image Width Fixer
 
-A minimal Chrome/Firefox browser extension that intercepts GitHub's markdown editor
-and rewrites uploaded image tags to a fixed width, removing the hardcoded height so
-aspect ratio is preserved when resizing.
+A minimal Chrome/Firefox browser extension that rewrites uploaded image tags in GitHub's markdown editor.
 
 ## What it does
 
@@ -17,4 +15,7 @@ This extension rewrites it to:
 ## Files
 
 - `manifest.json` — Extension manifest (MV3, targets github.com)
-- `content.js` — Content script that observes textarea input events and rewrites image tags
+- `content.js`
+- `injected.js`
+- `docs/DEVELOPMENT.md`: reason for the current approach, full history of approaches tried
+
