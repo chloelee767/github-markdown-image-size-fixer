@@ -12,16 +12,15 @@ function rewriteImageMarkdown(text) {
     `![$1]($2 =${TARGET_WIDTH}x)`
   );
 
-  // Format 2: <img width="W" height="H" ... />  — GitHub's current default
-  text = text.replace(
-    /<img\s[^>]*width="(\d+)"[^>]*height="(\d+)"[^>]*>/gi,
-    (match) => {
-      // Remove height, set width to target
-      return match
-        .replace(/\s*height="\d+"/, '')
-        .replace(/width="\d+"/, `width="${TARGET_WIDTH}"`);
-    }
-  );
+  // Format 2: <img ...> with any attribute order
+  text = text.replace(/<img\s[^>]*\/>/gi, (match) => {
+    // Only rewrite if it has both width and height (i.e. GitHub set explicit dimensions)
+    if (!/width="\d+"/.test(match) || !/height="\d+"/.test(match)) return match;
+
+    return match
+      .replace(/\s*height="\d+"/, '')
+      .replace(/width="\d+"/, `width="${TARGET_WIDTH}"`);
+  });
 
   return text;
 }
