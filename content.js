@@ -1,4 +1,10 @@
-console.log('[image-fixer] content script loaded');
+const DEBUG = false;
+// Use log('plain string') for simple messages.
+// Use log(() => `...${expr}`) when building the message involves expensive operations
+// (e.g. JSON.stringify, large string interpolation) — the lambda is only called when DEBUG is true.
+const log = DEBUG ? (msg) => console.log('[image-fixer]', typeof msg === 'function' ? msg() : msg) : () => {};
+
+log('content script loaded');
 
 const TARGET_WIDTH = 600;
 
@@ -22,9 +28,9 @@ function rewriteImageMarkdown(text) {
 
   // Format 2: <img ...> with any attribute order
   text = text.replace(/<img\s[^>]*\/>/gi, (match) => {
-    console.log('[image-fixer] regex matched img tag:', match);
+    log(`regex matched img tag: ${match}`);
     if (!/width="\d+"/.test(match) || !/height="\d+"/.test(match)) {
-      console.log('[image-fixer] skipping — missing width or height attr');
+      log('skipping — missing width or height attr');
       return match;
     }
 
@@ -48,7 +54,7 @@ function observeEditor(editor) {
 
   const startPolling = () => {
     if (intervalId !== null) return;
-    console.log('[image-fixer] upload detected, polling for completion');
+    log('upload detected, polling for completion');
     const deadline = Date.now() + 60_000;
 
     intervalId = setInterval(() => {
@@ -56,7 +62,7 @@ function observeEditor(editor) {
 
       if (UPLOADING_PATTERN.test(current)) {
         if (Date.now() > deadline) {
-          console.log('[image-fixer] upload timed out');
+          log('upload timed out');
           stopPolling();
         }
         return;
@@ -65,12 +71,12 @@ function observeEditor(editor) {
       stopPolling();
       const rewritten = rewriteImageMarkdown(current);
       if (rewritten !== current) {
-        console.log('[image-fixer] rewrite applied');
+        log('rewrite applied');
         const sel = editor.selectionStart;
         editor.value = rewritten;
         editor.selectionStart = editor.selectionEnd = sel;
       } else {
-        console.log('[image-fixer] placeholder gone but no rewrite needed');
+        log('placeholder gone but no rewrite needed');
       }
     }, 250);
   };
@@ -80,11 +86,11 @@ function observeEditor(editor) {
 
 function attachToEditors() {
   const textareas = document.querySelectorAll('textarea');
-  console.log('[image-fixer] attachToEditors: found', textareas.length, 'textarea(s)');
+  log(`attachToEditors: found ${textareas.length} textarea(s)`);
   textareas.forEach(el => {
     if (el.dataset.imageFixerAttached) return;
     el.dataset.imageFixerAttached = 'true';
-    console.log('[image-fixer] attaching to textarea:', el.id || el.name || '(no id/name)');
+    log(`attaching to textarea: ${el.id || el.name || '(no id/name)'}`);
     observeEditor(el);
   });
 }
