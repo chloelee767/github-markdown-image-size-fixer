@@ -57,3 +57,8 @@ Two subtleties make this work:
 - **`injected.js` must be listed in `web_accessible_resources`** in `manifest.json`. This is an MV3 requirement: only resources declared there can be served to the page via `chrome.runtime.getURL(...)`.
 
 The result has zero overhead during normal typing. The prototype setter fires only when `.value` is assigned (not on every keypress), and the interval poll runs only during an active upload.
+
+
+## References
+
+- Original conversation transcript: <https://github.com/chloelee767/crs-files-backup/blob/bd04313380c4fba112a7d97464aae6eb6df10ee7/data/claude-code/projects/-Users-chloelee-Code-github-markdown-image-size-fixer/adfa8380-1798-46b4-8e69-945c2dec1bf7.jsonl>
