@@ -2,6 +2,10 @@ console.log('image fixer loaded');
 
 const TARGET_WIDTH = 600;
 
+// Matches an image link with an empty URL — GitHub's in-progress upload placeholder.
+// Locale-independent since it matches markdown structure, not the human-readable text.
+const UPLOADING_PATTERN = /!\[[^\]]*\]\(\s*\)/;
+
 function rewriteImageMarkdown(text) {
   // Format 1: ![desc](url =WxH)  — older GitHub style
   text = text.replace(
@@ -25,34 +29,56 @@ function rewriteImageMarkdown(text) {
   return text;
 }
 
-function tryRewrite(editor, attempt) {
-  const current = editor.value ?? editor.innerText;
-  console.log(`[image-fixer] tryRewrite attempt ${attempt}, value (last 300 chars):`, current.slice(-300));
-
-  const rewritten = rewriteImageMarkdown(current);
-  if (rewritten !== current) {
-    console.log('[image-fixer] rewrite applied on attempt', attempt);
-    const sel = editor.selectionStart;
-    editor.value = rewritten;
-    editor.selectionStart = editor.selectionEnd = sel;
-    return true;
-  }
-  return false;
-}
-
 function observeEditor(editor) {
-  const handleInput = () => {
-    console.log('[image-fixer] input event fired on', editor.tagName, editor.id || editor.className || '(no id/class)');
+  let uploadPollTimer = null;
 
-    // GitHub inserts the img tag asynchronously after upload, so poll for up to ~5s
-    let attempt = 0;
-    const poll = () => {
-      attempt++;
-      if (tryRewrite(editor, attempt)) return;
-      if (attempt < 20) setTimeout(poll, 250);
-      else console.log('[image-fixer] giving up after', attempt, 'attempts');
-    };
-    poll();
+  const stopPolling = () => {
+    if (uploadPollTimer !== null) {
+      clearTimeout(uploadPollTimer);
+      uploadPollTimer = null;
+    }
+  };
+
+  const pollForUploadComplete = (deadline) => {
+    const current = editor.value ?? editor.innerText;
+
+    if (Date.now() > deadline) {
+      console.log('[image-fixer] upload poll timed out');
+      stopPolling();
+      return;
+    }
+
+    if (UPLOADING_PATTERN.test(current)) {
+      // Upload still in progress, keep waiting
+      console.log('[image-fixer] upload in progress, waiting...');
+      uploadPollTimer = setTimeout(() => pollForUploadComplete(deadline), 250);
+      return;
+    }
+
+    // Placeholder is gone — upload finished (or was cancelled), try rewrite once
+    stopPolling();
+    const rewritten = rewriteImageMarkdown(current);
+    if (rewritten !== current) {
+      console.log('[image-fixer] rewrite applied');
+      const sel = editor.selectionStart;
+      editor.value = rewritten;
+      editor.selectionStart = editor.selectionEnd = sel;
+    } else {
+      console.log('[image-fixer] upload finished but no rewrite needed');
+    }
+  };
+
+  const handleInput = () => {
+    const current = editor.value ?? editor.innerText;
+    console.log('[image-fixer] input event fired on', editor.tagName, editor.id || '(no id)');
+
+    if (UPLOADING_PATTERN.test(current)) {
+      // An upload just started — begin polling, replacing any existing poll
+      stopPolling();
+      console.log('[image-fixer] detected upload placeholder, starting poll');
+      const deadline = Date.now() + 60_000;
+      uploadPollTimer = setTimeout(() => pollForUploadComplete(deadline), 250);
+    }
   };
 
   editor.addEventListener('input', handleInput);
