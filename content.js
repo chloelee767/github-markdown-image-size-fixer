@@ -30,59 +30,55 @@ function rewriteImageMarkdown(text) {
 }
 
 function observeEditor(editor) {
-  let uploadPollTimer = null;
+  let intervalId = null;
+  let seenUploadPlaceholder = false;
 
   const stopPolling = () => {
-    if (uploadPollTimer !== null) {
-      clearTimeout(uploadPollTimer);
-      uploadPollTimer = null;
+    if (intervalId !== null) {
+      clearInterval(intervalId);
+      intervalId = null;
     }
+    seenUploadPlaceholder = false;
   };
 
-  const pollForUploadComplete = (deadline) => {
-    const current = editor.value ?? editor.innerText;
+  const startPolling = () => {
+    if (intervalId !== null) return;
+    console.log('[image-fixer] starting value poll for', editor.id || '(no id)');
+    const deadline = Date.now() + 60_000;
 
-    if (Date.now() > deadline) {
-      console.log('[image-fixer] upload poll timed out');
-      stopPolling();
-      return;
-    }
+    intervalId = setInterval(() => {
+      const current = editor.value ?? editor.innerText;
 
-    if (UPLOADING_PATTERN.test(current)) {
-      // Upload still in progress, keep waiting
-      console.log('[image-fixer] upload in progress, waiting...');
-      uploadPollTimer = setTimeout(() => pollForUploadComplete(deadline), 250);
-      return;
-    }
+      if (UPLOADING_PATTERN.test(current)) {
+        seenUploadPlaceholder = true;
+        console.log('[image-fixer] upload in progress...');
+        return;
+      }
 
-    // Placeholder is gone — upload finished (or was cancelled), try rewrite once
-    stopPolling();
-    const rewritten = rewriteImageMarkdown(current);
-    if (rewritten !== current) {
-      console.log('[image-fixer] rewrite applied');
-      const sel = editor.selectionStart;
-      editor.value = rewritten;
-      editor.selectionStart = editor.selectionEnd = sel;
-    } else {
-      console.log('[image-fixer] upload finished but no rewrite needed');
-    }
+      if (seenUploadPlaceholder) {
+        // Placeholder just disappeared — upload finished or was cancelled
+        stopPolling();
+        const rewritten = rewriteImageMarkdown(current);
+        if (rewritten !== current) {
+          console.log('[image-fixer] rewrite applied');
+          const sel = editor.selectionStart;
+          editor.value = rewritten;
+          editor.selectionStart = editor.selectionEnd = sel;
+        } else {
+          console.log('[image-fixer] placeholder gone but no rewrite needed');
+        }
+        return;
+      }
+
+      if (Date.now() > deadline) {
+        console.log('[image-fixer] poll timed out without seeing upload placeholder');
+        stopPolling();
+      }
+    }, 250);
   };
 
-  const handleInput = () => {
-    const current = editor.value ?? editor.innerText;
-    console.log('[image-fixer] input event fired on', editor.tagName, editor.id || '(no id)');
-    console.log('[image-fixer] full value:', JSON.stringify(current));
-
-    if (UPLOADING_PATTERN.test(current)) {
-      // An upload just started — begin polling, replacing any existing poll
-      stopPolling();
-      console.log('[image-fixer] detected upload placeholder, starting poll');
-      const deadline = Date.now() + 60_000;
-      uploadPollTimer = setTimeout(() => pollForUploadComplete(deadline), 250);
-    }
-  };
-
-  editor.addEventListener('input', handleInput);
+  editor.addEventListener('focus', startPolling);
+  editor.addEventListener('blur', stopPolling);
 }
 
 function attachToEditors() {
